@@ -1,0 +1,9 @@
+[Unit]
+Description=Rearm sol board publication after stable startup
+After=sol-adsp-boot.service sol-lxc-android.service
+ConditionPathExists=/run/sol-board-published
+
+[Service]
+Type=simple
+ExecStart=/bin/sh /etc/sol-board/health.sh
+Restart=no

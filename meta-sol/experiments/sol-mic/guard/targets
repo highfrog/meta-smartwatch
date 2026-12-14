@@ -1,0 +1,8 @@
+/sys/kernel/notes
+/etc/os-release
+/usr/lib/systemd/system/sol-unbind-modem-remoteproc.service
+/usr/lib/systemd/system/sol-adsp-boot.service
+/android/vendor/firmware/adsp.b19
+/usr/libexec/sol-adsp-boot.sh
+/android/vendor/firmware/adsp.b15
+sol_board_trial.ko

@@ -1,0 +1,53 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Optional systemd pre-start. No processor start/stop operations here.
+set -eu
+export LC_ALL=C
+umask 077
+d=/etc/sol-board
+[ "$(id -u)" = 0 ] && [ ! -L "$d" ] && [ "$(stat -c %u:%a "$d")" = 0:700 ] || exit 2
+cd "$d"
+[ -f armed ] || exit 0
+[ ! -e spent ] && [ ! -L armed ] || exit 3
+mv armed spent
+sync
+[ ! -e armed ] || exit 4
+echo sol-board=disarmed
+[ ! -e /run/sol-board-published ] && [ ! -L /run/sol-board-published ] || exit 13
+sha256sum -c manifest >/dev/null
+current=$(cat /proc/sys/kernel/random/boot_id)
+[ -n "$current" ] && [ -s spent ] && [ "$current" != "$(cat spent)" ] || exit 5
+grep -qx ID=asteroid /etc/os-release
+grep -qi 'Google Sol' /proc/device-tree/model
+grep -q '^/dev/mmcblk0p81 / ext4 ' /proc/mounts
+grep -q '_b' /proc/bootconfig
+[ "$(uname -r)" = 5.15.148 ] && [ "$(uname -m)" = aarch64 ] || exit 6
+grep -qx 0 /proc/sys/kernel/modules_disabled
+note=/sys/module/smem/notes/.note.gnu.build-id
+[ "$(od -An -j16 -N20 -tx1 "$note" | tr -d '[:space:]')" = @SMEM_ID@ ] || exit 7
+[ ! -e /sys/module/modemsmem ] && [ ! -e /sys/module/sol_board_check ] && [ ! -e /sys/module/sol_board_trial ] || exit 8
+@VERIFY_TARGETS@
+for key in platform:00000002 product:0000000b; do
+    f=/sys/firmware/devicetree/base/chosen/plat/${key%:*}
+    [ "$(od -An -N4 -tx1 "$f" | tr -d '[:space:]')" = "${key#*:}" ] || exit 9
+done
+mss=/sys/bus/platform/devices/6080000.remoteproc-mss
+[ -d "$mss" ] && [ ! -L "$mss/driver" ] || { echo sol-board=modem-bound-or-missing; exit 10; }
+r=/sys/class/remoteproc/remoteproc0
+grep -q 'remoteproc-adsp$' "$r/name"
+grep -qx offline "$r/state" || { echo sol-board=adsp-not-offline; exit 11; }
+echo sol-board=preflight-ok
+insmod ./sol_board_trial.ko once=1
+trap 'rmmod sol_board_trial' EXIT
+result=$(cat /sys/module/sol_board_trial/parameters/result)
+case "$result" in
+    [0-9]) echo "sol-board-result=$result" ;;
+    *) exit 12 ;;
+esac
+trap - EXIT
+rmmod sol_board_trial
+[ ! -e /sys/module/sol_board_trial ] || exit 14
+case "$result" in
+    6|8|9) printf '%s\n' "$current" > /run/sol-board-published ;;
+    *) echo sol-board=disabled ;;
+esac
